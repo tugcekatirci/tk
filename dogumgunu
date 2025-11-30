@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Doğum Günü Mumunu Üfle 🎂</title>
+
+<style>
+  :root{
+    --cake:#8b3e2f;
+    --frost:#f7c6b6;
+  }
+  html,body{
+    height:100%;
+    margin:0;
+    background:linear-gradient(180deg,#071023,#112233);
+    font-family:Arial,Helvetica,sans-serif;
+    color:#fff;
+    overflow:hidden;
+  }
+  .wrap{
+    min-height:100%;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    padding:20px;
+  }
+  .card{
+    width:100%;
+    max-width:420px;
+    padding:20px;
+    text-align:center;
+    background:rgba(255,255,255,0.06);
+    border-radius:16px;
+    backdrop-filter:blur(8px);
+    position:relative;
+    z-index:10;
+  }
+  canvas{
+    margin:0 auto;
+    display:block;
+  }
+  button{
+    background:#1c8cff;
+    border:0;
+    padding:12px 18px;
+    border-radius:12px;
+    font-size:16px;
+    font-weight:bold;
+    color:#fff;
+    margin-top:10px;
+  }
+  #message{
+    margin-top:12px;
+    font-size:16px;
+    line-height:1.4;
+  }
+
+  /* Konfeti için tam ekran canvas */
+  #confettiCanvas{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    pointer-events:none;
+    z-index:5;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="confettiCanvas"></canvas>
+
+<div class="wrap">
+  <div class="card">
+    <h2 style="font-size:26px;margin-bottom:6px;">MAGUM 🎂</h2>
+    <p>Telefonu yaklaştır ve güçlü bir nefes ver!</p>
+
+    <canvas id="candle" width="360" height="280"></canvas>
+
+    <button id="startBtn">Mikrofonu Başlat</button>
+    <button id="musicBtn">Müziği Başlat</button>
+    <button id="resetBtn">Mumu Yeniden Yak</button>
+
+    <p id="message"></p>
+  </div>
+</div>
+
+<script>
+// --------------------- Canvas Mum Çizimi ---------------------
+const canvas = document.getElementById("candle");
+const ctx = canvas.getContext("2d");
+let flameOn = true;
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // tabak
+  ctx.fillStyle="#222";
+  ctx.beginPath();
+  ctx.ellipse(180,230,150,20,0,0,Math.PI*2);
+  ctx.fill();
+
+  // pasta gövdesi
+  ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--cake');
+  roundRect(80,150,200,90,18);
+
+  // kreması
+  ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--frost');
+  ctx.beginPath();
+  ctx.moveTo(80,150);
+  for(let x=80;x<=280;x+=10){
+    ctx.quadraticCurveTo(x+5,150+(Math.random()*4-2),x+10,150);
+  }
+  ctx.lineTo(280,160);
+  ctx.lineTo(80,160);
+  ctx.fill();
+
+  // mum gövdesi
+  ctx.fillStyle="#fff";
+  ctx.fillRect(170,120,12,40);
+
+  // alev
+  if(flameOn) drawFlame(176,115);
+
+  requestAnimationFrame(draw);
+}
+function drawFlame(x,y){
+  const t = Date.now()/120;
+  const flick = Math.sin(t)*3 + Math.random()*1.5;
+  const grad = ctx.createRadialGradient(x,y,2,x,y,25);
+  grad.addColorStop(0,"rgba(255,255,200,0.9)");
+  grad.addColorStop(0.4,"rgba(255,170,20,0.9)");
+  grad.addColorStop(1,"rgba(255,100,10,0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(x+flick, y, 10+Math.random()*2, 18+Math.random()*3,0,0,2*Math.PI);
+  ctx.fill();
+}
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.fill();
+}
+draw();
+
+// ---------------- Mikrofon Üfleme Algılama ----------------
+let audioCtx, analyser, micSource, dataArray;
+let lastBlow = 0;
+const cooldown = 1200;
+const threshold = 0.20;
+
+async function startMic(){
+  message.textContent = "Mikrofon açılıyor...";
+
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    micSource = audioCtx.createMediaStreamSource(stream);
+
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 1024;
+    dataArray = new Uint8Array(analyser.fftSize);
+
+    micSource.connect(analyser);
+    detectBlow();
+
+    startBtn.disabled = true;
+    message.textContent = "Hazır! Şimdi üfle 🎂";
+  } catch (err) {
+    message.textContent = "Mikrofon izni verilmedi.";
+  }
+}
+
+function detectBlow(){
+  function loop(){
+    analyser.getByteTimeDomainData(dataArray);
+    let rms = 0;
+    for(let i=0;i<dataArray.length;i++){
+      const v = (dataArray[i]-128)/128;
+      rms += v*v;
+    }
+    rms = Math.sqrt(rms/dataArray.length);
+
+    const now = Date.now();
+    if(rms > threshold && flameOn && now - lastBlow > cooldown){
+      lastBlow = now;
+      extinguish();
+    }
+
+    requestAnimationFrame(loop);
+  }
+  loop();
+}
+
+function extinguish(){
+  flameOn = false;
+  message.innerHTML = `
+  <strong>
+  Mutlu yıllar 🎉<br>
+  İyi ki doğdun 💖<br>
+  NİCE BENLİ YILLARA!!
+  </strong>`;
+  startConfetti();
+}
+
+resetBtn.addEventListener("click",()=>{
+  flameOn = true;
+  message.textContent = "Mum yeniden yandı.";
+});
+
+// dokunarak söndürme
+canvas.addEventListener("click",()=>{
+  if(flameOn) extinguish();
+});
+
+// ------------------- Fon Müziği (Safari Uyumlu) -------------------
+let musicStarted = false;
+const music = new Audio("https://cdn.pixabay.com/audio/2022/03/15/audio_9cfe02665e.mp3"); 
+music.loop = true;
+music.volume = 0.35;
+
+document.getElementById("musicBtn").onclick = ()=>{
+  if(!musicStarted){
+    music.play();
+    musicStarted = true;
+    musicBtn.textContent = "Müziği Durdur";
+  } else {
+    music.pause();
+    musicStarted = false;
+    musicBtn.textContent = "Müziği Başlat";
+  }
+};
+
+// ----------------------- Konfeti Animasyonu -----------------------
+const confettiCanvas = document.getElementById("confettiCanvas");
+const confettiCtx = confettiCanvas.getContext("2d");
+confettiCanvas.width = window.innerWidth;
+confettiCanvas.height = window.innerHeight;
+
+let confetti = [];
+
+function startConfetti(){
+  confetti = [];
+  for(let i=0;i<200;i++){
+    confetti.push({
+      x: Math.random()*confettiCanvas.width,
+      y: Math.random()*confettiCanvas.height - confettiCanvas.height,
+      r: Math.random()*6+4,
+      c: hsl(${Math.random()*360},100%,60%),
+      s: Math.random()*3+1,
+      v: Math.random()*2+1
+    });
+  }
+  animateConfetti();
+}
+
+function animateConfetti(){
+  confettiCtx.clearRect(0,0,confettiCanvas.width,confettiCanvas.height);
+  confetti.forEach(p=>{
+    confettiCtx.beginPath();
+    confettiCtx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    confettiCtx.fillStyle = p.c;
+    confettiCtx.fill();
+
+    p.y += p.v;
+    p.x += Math.sin(p.y/20)*2;
+
+    if(p.y > confettiCanvas.height) p.y = -10;
+  });
+  requestAnimationFrame(animateConfetti);
+}
+
+startBtn.addEventListener("click", startMic);
+</script>
+
+</body>
+</html>
